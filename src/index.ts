@@ -45,8 +45,8 @@ import {
 /** 插件名（与 `cordis.patch.yml` 的 id `session-handoff` 对齐）。 */
 export const name = 'session-handoff'
 
-/** 只硬依赖系统提示词装配；`sessionQuery` 缺失时降级（见 apply 内的响亮日志）。 */
-export const inject = ['systemPrompt'] as const
+/** 硬依赖两个既有服务：提示词装配 + 会话查询。 */
+export const inject = ['systemPrompt', 'sessionQuery'] as const
 
 export interface Config {
   enabled: boolean
@@ -62,8 +62,6 @@ export interface Config {
   sameWorkspaceOnly: boolean
   /** 最多向前探查几个候选会话（每个候选都要读日志，故设上限）。 */
   maxCandidates: number
-  /** 「新会话」判定窗口（分钟）：创建时间早于此的会话视为恢复而非新建，不衔接。 */
-  freshMinutes: number
   /** 动态上下文排序位（越大越靠后）。 */
   order: number
 }
@@ -76,7 +74,6 @@ export const Config = z.object({
   maxMessages: z.number().default(8),
   sameWorkspaceOnly: z.boolean().default(true),
   maxCandidates: z.number().default(3),
-  freshMinutes: z.number().default(10),
   order: z.number().default(850),
 })
 
@@ -110,12 +107,9 @@ function formatTime(ms: number): string {
 export function apply(ctx: Context, config: Config): void {
   if (!config.enabled) return
 
-  const engine = ctx.get('sessionQuery')
-  if (engine === undefined) {
-    // 响亮但非致命：没有查询服务只是不衔接，插件本身仍可加载。
-    ctx.logger.warn('[session-handoff] sessionQuery service is unavailable; handoff disabled')
-    return
-  }
+  // 声明式依赖已保证就绪（inject 里的 sessionQuery）。此前用 ctx.get() 探测，
+  // 会与加载顺序赛跑：探测失败时插件静默变成「什么都不做」。
+  const engine = ctx.sessionQuery
 
   /** 每个会话 scope 当前应注入的交接文本；key 是会话的 ScopeKey。 */
   const handoffs = new Map<ScopeKey, string>()
@@ -125,6 +119,15 @@ export function apply(ctx: Context, config: Config): void {
     order: config.order,
     // 空文本不贡献内容 ⇒ 未命中交接的会话完全不受影响。
     text: (assembly) => (assembly.scope === undefined ? '' : handoffs.get(assembly.scope) ?? ''),
+  })
+
+  // 启动自报：证明「这个构建真的被加载并注册了监听」。没有这一行，
+  // 「插件没加载」与「加载了但从未收到会话创建事件」在外部观测上完全一样。
+  trace({
+    stage: 'ready',
+    order: config.order,
+    maxAgeMinutes: config.maxAgeMinutes,
+    sameWorkspaceOnly: config.sameWorkspaceOnly,
   })
 
   ctx.on(
@@ -139,10 +142,13 @@ export function apply(ctx: Context, config: Config): void {
         trace({ stage: 'filtered', session: header.id, reason: 'fork-child' })
         return
       }
-      const now = Date.now()
-      if (now - header.createdAt > config.freshMinutes * 60_000) {
-        // 重启时恢复的历史会话也走这里：它们不是「新会话」，不该被衔接。
-        trace({ stage: 'filtered', session: header.id, reason: 'not-new' })
+      // 「新会话」的本质是**这个会话自己还没有真实对话**，不是「创建时间新」。
+      // 实测教训（2026-09-30）：GUI 的「新会话」会复用一个既有的空白会话 id
+      // （21:28 建的空会话，22:05 点「新会话」时仍用它），按 createdAt 判新鲜度
+      // 会把它误判成「恢复的老会话」而拒绝注入。改按内容判据。
+      const ownDialogue = extractMessages(session.snapshotEvents()).length
+      if (ownDialogue > 0) {
+        trace({ stage: 'filtered', session: header.id, reason: 'has-dialogue', dialogue: ownDialogue })
         return
       }
 
@@ -151,6 +157,8 @@ export function apply(ctx: Context, config: Config): void {
         trace({ stage: 'filtered', session: header.id, reason: 'no-scope-key' })
         return
       }
+
+      const now = Date.now()
 
       void (async () => {
         try {
