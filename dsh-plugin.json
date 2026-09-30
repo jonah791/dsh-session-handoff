@@ -1,0 +1,21 @@
+{
+  "$schema": "https://example.invalid/dsh-community-fabric/dsh-plugin.schema.v0.1.draft.json",
+  "manifestVersion": "0.1.0",
+  "id": "com.jonah791.session-handoff",
+  "name": "dsh-session-handoff",
+  "version": "0.1.0",
+  "apiVersion": ">=0.1.0 <0.2.0",
+  "entrypoints": {
+    "host": "lib/index.js"
+  },
+  "capabilities": {
+    "required": {},
+    "optional": {}
+  },
+  "subscriptions": [
+    "session/created"
+  ],
+  "contributes": {
+    "commands": []
+  }
+}

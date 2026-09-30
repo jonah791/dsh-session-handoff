@@ -1,0 +1,7 @@
+# 本机约定（2026-09-26 立，与 dsh-agent-context 同）：禁止把 peerDependencies 装成真实副本。
+#
+# 插件 peer 范围（如 ^0.1.0-rc.6）匹配不到工作区版本 0.1.7-rc.x（semver 预发布规则），
+# pnpm 会从 registry 拉回旧版落到 node_modules/@deepseek-ai，遮蔽宿主链接层
+# （E:\alice\node_modules\@deepseek-ai）⇒ 同一插件内新旧版本混搭。
+# 类型解析靠上层工作区链接层即可，插件目录不需要自己的副本。
+autoInstallPeers: false

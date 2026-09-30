@@ -1,0 +1,6 @@
+# dsh-session-handoff bundle patch：挂载「会话自动衔接」。
+# 只消费官方服务（systemPrompt / sessionQuery），不注册任何工具、不改系统提示词。
+- insert:
+    - id: session-handoff
+      name: dsh-session-handoff
+      config: {}
