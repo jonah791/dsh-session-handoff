@@ -1,6 +1,40 @@
+<!--
+  DSH 插件生态公约声明（plugin-ecosystem-convention · 组合优先/声明清晰/兼容优先）
+  purpose: 会话自动衔接：新建会话时自动把上一场会话的尾部对话注入为交接材料（per-session 动态上下文，仅在存在新鲜对话时注入）
+  inject: ['systemPrompt', 'sessionQuery']
+  tools: （无工具 —— 纯行为插件）
+  runtime: host-only
+  envDeps: 见 README「配置」节
+  boundary: 见 README「设计要点」与「生效判据与回退」节
+  compat: cordis ^4.0.1 / dsh-tools >=0.1.0-rc.6
+-->
 # dsh-session-handoff
 
+<p align="center">
+  <a href="https://github.com/jonah791/dsh-session-handoff"><img src="https://img.shields.io/badge/version-0.1.0-blue" alt="version"></a>
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="license">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6" alt="TypeScript">
+  <img src="https://img.shields.io/badge/tests-10%20passed-brightgreen" alt="tests">
+</p>
+
 **会话自动衔接**：新建会话时，自动把「上一场会话」的尾部对话注入为一段交接材料，使新会话不必从头解释上下文。
+
+## 快速开始
+
+**1) 装依赖**（在目标 profile 的 `package.json` 加 link 依赖）：
+
+```jsonc
+"dsh-session-handoff": "link:E:/alice/self-plugins/dsh-session-handoff"
+```
+
+**2) 挂组合**：
+
+```yaml
+- id: dsh-session-handoff
+  name: dsh-session-handoff
+```
+
+**3) 30 秒验证**：新建会话 → 首轮上下文里应出现上一场的**尾部对话**（仅在存在新鲜对话时注入）
 
 ## 解决的问题
 
@@ -74,3 +108,8 @@ pnpm build && pnpm test   # 10 个用例，含 4 条尸体样本（子代理/for
 
 2. **2026-09-30 · 按 `createdAt` 判「新会话」 → 按「自身有无真实对话」判**
    首版用「创建时间在 N 分钟内」识别新会话。实测：GUI 点「新会话」复用的是既有空白会话的 id（21:28 建的空会话，22:05 点「新会话」时仍用它），于是被误判为「恢复的老会话」而拒绝注入（轨迹里留下 `"reason":"not-new"`）。改为内容判据：`extractMessages(session.snapshotEvents()).length === 0` 才算新会话。**判据要贴语义（「还没有对话」），不要贴代理量（「创建时间新」）。**
+
+## 相关文档
+
+- ⚠ **本插件暂无 `semantic.md`**（未建语义文档）——契约以 README 各节与源码为准；补文档是待办。
+- 中心仓：[alice-digital-life](https://github.com/jonah791/alice-digital-life)
